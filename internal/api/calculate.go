@@ -3,8 +3,10 @@ package api
 import "encoding/json"
 import "net/http"
 import "fmt"
+import "strings"
 
-import "computer/internal/calculating"
+import "computer/internal/expression"
+import "log"
 
 
 type CalculateRequest struct {
@@ -17,39 +19,44 @@ type CalculateResponse struct {
 
 
 func CalculateHandler(w http.ResponseWriter, r *http.Request) {
+	log.Printf("Recieved raw request '%v'", r)
+
 	if !validateIsPost(w, r) {
 		return
 	}
 
-	var request CalculateRequest
-	successfullyDecoded := decode(request, r, w)
-	if !successfullyDecoded {
+	var request *CalculateRequest
+	err := json.NewDecoder(r.Body).Decode(&request)
+	if err != nil {
+		logDecodingError(err, w)
 		return
 	}
 
-	c := calculating.Calculator{Expression: request.Expression}
-	solution := c.Calculate()
+	log.Printf("Recieved calculate request with expression '%s'", request.Expression)
+
+	e := expression.Expression{Text: sanitiseText(request.Expression)}
+	solution := e.Solve()
 
 	var response CalculateResponse = CalculateResponse{Solution: solution}
-	encode(response, w)
+    json.NewEncoder(w).Encode(response)
+	addResponseHeaders(w)
 	return
 }
 
-func encode[T any](response T, w http.ResponseWriter) bool {
-	w.Header().Set("Content-Type", "application/json")
-    w.WriteHeader(http.StatusOK)
-    json.NewEncoder(w).Encode(response)
-	return true
+func sanitiseText(text string) string {
+	return strings.Replace(text, " ", "", -1)
 }
 
-func decode[T any](request T, r *http.Request, w http.ResponseWriter) bool {
-	err := json.NewDecoder(r.Body).Decode(&request)
-	if err != nil {
-        w.WriteHeader(http.StatusBadRequest)
-        fmt.Fprintf(w, "Invalid JSON data: %v", err)
-        return false
-    }
-	return true
+func addResponseHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusOK)
+	return
+}
+
+func logDecodingError(e error, w http.ResponseWriter) {
+	w.WriteHeader(http.StatusBadRequest)
+	fmt.Fprintf(w, "Invalid JSON data: %v", e)
+	return
 }
 
 func validateIsPost(w http.ResponseWriter, r *http.Request) bool {

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator UI</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .calculator-container {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        
+        .input-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        #expression {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            font-family: 'Courier New', monospace;
+            box-sizing: border-box;
+        }
+        
+        #expression:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        #calculate-btn {
+            background-color: #007bff;
+            color: white;
+        }
+        
+        #calculate-btn:hover {
+            background-color: #0056b3;
+        }
+        
+        #calculate-btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        
+        #clear-btn {
+            background-color: #6c757d;
+            color: white;
+        }
+        
+        #clear-btn:hover {
+            background-color: #545b62;
+        }
+        
+        .result-container {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        
+        .result-label {
+            font-weight: 600;
+            color: #495057;
+            margin-bottom: 8px;
+        }
+        
+        .result-value {
+            font-size: 24px;
+            font-family: 'Courier New', monospace;
+            color: #28a745;
+            word-break: break-all;
+        }
+        
+        .error {
+            color: #dc3545;
+            background-color: #f8d7da;
+            border-color: #f5c6cb;
+        }
+        
+        .loading {
+            color: #856404;
+            background-color: #fff3cd;
+            border-color: #ffeaa7;
+        }
+        
+        .examples {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #e9ecef;
+            border-radius: 6px;
+        }
+        
+        .examples h3 {
+            margin-top: 0;
+            color: #495057;
+        }
+        
+        .example-item {
+            margin: 8px 0;
+            font-family: 'Courier New', monospace;
+            color: #6c757d;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+        
+        .example-item:hover {
+            background-color: #dee2e6;
+        }
+    </style>
+</head>
+<body>
+    <div class="calculator-container">
+        <h1>🧮 Calculator</h1>
+        
+        <div class="input-group">
+            <label for="expression">Enter mathematical expression:</label>
+            <input type="text" id="expression" placeholder="e.g., 2 + 3 * 4" autocomplete="off">
+        </div>
+        
+        <div class="button-group">
+            <button id="calculate-btn">Calculate</button>
+            <button id="clear-btn">Clear</button>
+        </div>
+        
+        <div class="result-container" id="result-container" style="display: none;">
+            <div class="result-label">Result:</div>
+            <div class="result-value" id="result-value"></div>
+        </div>
+        
+        <div class="examples">
+            <h3>Example expressions (click to try):</h3>
+            <div class="example-item" onclick="setExpression('2 + 3 * 4')">2 + 3 * 4</div>
+            <div class="example-item" onclick="setExpression('(10 + 5) / 3')">(10 + 5) / 3</div>
+            <div class="example-item" onclick="setExpression('100 - 25 * 2')">100 - 25 * 2</div>
+            <div class="example-item" onclick="setExpression('8 / 2 + 6')">8 / 2 + 6</div>
+            <div class="example-item" onclick="setExpression('(20 + 10) * (5 - 2)')">(20 + 10) * (5 - 2)</div>
+        </div>
+    </div>
+
+    <script>
+        const expressionInput = document.getElementById('expression');
+        const calculateBtn = document.getElementById('calculate-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const resultContainer = document.getElementById('result-container');
+        const resultValue = document.getElementById('result-value');
+
+        // API endpoint
+        const API_URL = 'http://127.0.0.1:8080/calculate';
+
+        // Event listeners
+        calculateBtn.addEventListener('click', calculate);
+        clearBtn.addEventListener('click', clear);
+        expressionInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                calculate();
+            }
+        });
+
+        async function calculate() {
+            const expression = expressionInput.value.trim();
+            
+            if (!expression) {
+                showError('Please enter an expression');
+                return;
+            }
+
+            // Show loading state
+            showLoading();
+            calculateBtn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        expression: expression
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                showResult(data.solution);
+
+            } catch (error) {
+                console.error('Error:', error);
+                showError(`Error: ${error.message}`);
+            } finally {
+                calculateBtn.disabled = false;
+            }
+        }
+
+        function clear() {
+            expressionInput.value = '';
+            hideResult();
+            expressionInput.focus();
+        }
+
+        function showResult(solution) {
+            resultContainer.style.display = 'block';
+            resultContainer.className = 'result-container';
+            resultValue.textContent = solution;
+        }
+
+        function showError(message) {
+            resultContainer.style.display = 'block';
+            resultContainer.className = 'result-container error';
+            resultValue.textContent = message;
+        }
+
+        function showLoading() {
+            resultContainer.style.display = 'block';
+            resultContainer.className = 'result-container loading';
+            resultValue.textContent = 'Calculating...';
+        }
+
+        function hideResult() {
+            resultContainer.style.display = 'none';
+        }
+
+        function setExpression(expr) {
+            expressionInput.value = expr;
+            expressionInput.focus();
+        }
+
+        // Focus on input when page loads
+        window.addEventListener('load', function() {
+            expressionInput.focus();
+        });
+    </script>
+</body>
+</html>
